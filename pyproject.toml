@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "CLI for running cited AI agents — one command, reproducible results"
 requires-python = ">=3.10"
 license = "MIT"
+readme = "README.md"
 authors = [
     { name = "Cited Agents" },
 ]
@@ -28,6 +29,11 @@ dependencies = [
     "rich>=13.0.0",
     "jsonschema>=4.20.0",
 ]
+
+[project.urls]
+Homepage = "https://citedagents.com"
+Repository = "https://github.com/thombrug/cited-python"
+Issues = "https://github.com/thombrug/cited-python/issues"
 
 [project.optional-dependencies]
 dev = [
