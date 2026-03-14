@@ -192,6 +192,7 @@ class TestEnsureInstalled:
     def test_downloads_wheel_when_package_url(self, tmp_path):
         """When not cached and package_url exists, downloads and installs wheel."""
         cache_dir = tmp_path / "bp"
+        cache_dir.mkdir(parents=True)
         venv_dir = tmp_path / "new-venv"
         wheel_dir = tmp_path / "wheels"
         wheel_dir.mkdir(parents=True)
@@ -217,6 +218,7 @@ class TestEnsureInstalled:
         assert result == cache_dir
         mock_dl.assert_called_once()
         mock_pip.assert_called_once()
+        assert (cache_dir / ".installed").exists()
 
     def test_hash_mismatch_raises(self, tmp_path):
         """When wheel hash doesn't match → RunError."""
@@ -265,6 +267,7 @@ class TestEnsureInstalled:
 
         assert result == cache_dir
         mock_shell.assert_called_once()
+        assert (cache_dir / ".installed").exists()
 
     def test_no_install_method_raises(self, tmp_path):
         """When no package_url AND no install command → RunError."""

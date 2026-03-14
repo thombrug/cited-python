@@ -44,26 +44,11 @@ def get_cache_dir(slug: str, version: str, content_hash: str | None) -> Path:
 def is_cached(slug: str, version: str, content_hash: str | None) -> bool:
     """Check if an agent is already cached and ready to run.
 
-    Requires blueprint.json plus at least one of:
-    - venv/       (Python wheel-installed agent)
-    - a source dir (fallback-cloned agent — any directory that isn't venv/ or wheel/)
+    Checks for the .installed marker, which is only written after a
+    successful install (pip install or fallback command).
     """
     cache_dir = get_cache_dir(slug, version, content_hash)
-    if not cache_dir.exists():
-        return False
-
-    blueprint_file = cache_dir / "blueprint.json"
-    if not blueprint_file.exists():
-        return False
-
-    # Check for venv (wheel path) or any source directory (fallback path)
-    known_dirs = {"venv", "wheel"}
-    has_venv = (cache_dir / "venv").exists()
-    has_source = any(
-        d.is_dir() and d.name not in known_dirs
-        for d in cache_dir.iterdir()
-    )
-    return has_venv or has_source
+    return (cache_dir / ".installed").exists()
 
 
 def get_cached_blueprint(slug: str, version: str, content_hash: str | None) -> dict[str, Any] | None:

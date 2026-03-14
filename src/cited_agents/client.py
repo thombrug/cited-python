@@ -31,7 +31,7 @@ def fetch_blueprint(slug: str, version: str | None = None) -> dict[str, Any]:
     config = get_config()
     url = config.blueprint_url(slug, version)
 
-    with httpx.Client(timeout=30.0) as client:
+    with httpx.Client(timeout=30.0, follow_redirects=True) as client:
         resp = client.get(url)
 
     if resp.status_code == 404:
@@ -59,7 +59,7 @@ def search_agents(
     if tag:
         params["tag"] = tag
 
-    with httpx.Client(timeout=30.0) as client:
+    with httpx.Client(timeout=30.0, follow_redirects=True) as client:
         resp = client.get(url, params=params)
 
     if resp.status_code != 200:

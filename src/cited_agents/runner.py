@@ -169,6 +169,7 @@ def _ensure_installed(
         _run_shell_in_dir(install_cmd, cwd=cache_dir)
 
     err_console.print(f"[green]Installed {slug}@{version}[/green]")
+    (cache_dir / ".installed").touch()
     return cache_dir
 
 
@@ -289,4 +290,4 @@ def _run_shell_in_dir(cmd: str, cwd: Path | None = None) -> None:
         timeout=300,
     )
     if result.returncode != 0:
-        raise RunError(f"Install command failed:\n{result.stderr[:500]}")
+        raise RunError(f"Install command failed:\n{result.stderr[-1000:]}")

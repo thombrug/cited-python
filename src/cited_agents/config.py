@@ -7,7 +7,7 @@ from pathlib import Path
 from dataclasses import dataclass, field
 
 
-DEFAULT_API_URL = "https://citedagents.com"
+DEFAULT_API_URL = "https://www.citedagents.com"
 DEFAULT_CACHE_DIR = Path.home() / ".cited-agents"
 
 

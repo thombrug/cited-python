@@ -9,7 +9,7 @@ class TestConfig:
     def test_default_api_url(self, monkeypatch):
         monkeypatch.delenv("CITED_API_URL", raising=False)
         config = Config()
-        assert config.api_url == "https://citedagents.com"
+        assert config.api_url == "https://www.citedagents.com"
 
     def test_custom_api_url(self, monkeypatch):
         monkeypatch.setenv("CITED_API_URL", "https://custom.example.com")

@@ -27,32 +27,27 @@ class TestIsCached:
     def test_false_when_dir_missing(self, mock_config):
         assert cache.is_cached("nonexistent", "1.0.0", None) is False
 
-    def test_false_when_no_venv_and_no_source(self, mock_config):
-        """Blueprint only, no venv or source dir → not cached."""
+    def test_false_when_no_marker(self, mock_config):
+        """Cache dir exists but no .installed marker → not cached."""
         cache_dir = cache.get_cache_dir("test", "1.0.0", None)
         cache_dir.mkdir(parents=True)
         (cache_dir / "blueprint.json").write_text("{}")
-        assert cache.is_cached("test", "1.0.0", None) is False
-
-    def test_false_when_blueprint_missing(self, mock_config):
-        cache_dir = cache.get_cache_dir("test", "1.0.0", None)
-        (cache_dir / "venv").mkdir(parents=True)
-        assert cache.is_cached("test", "1.0.0", None) is False
-
-    def test_true_when_venv_and_blueprint(self, mock_config):
-        """Wheel-installed agent: venv + blueprint → cached."""
-        cache_dir = cache.get_cache_dir("test", "1.0.0", None)
-        cache_dir.mkdir(parents=True)
         (cache_dir / "venv").mkdir()
-        (cache_dir / "blueprint.json").write_text("{}")
-        assert cache.is_cached("test", "1.0.0", None) is True
+        assert cache.is_cached("test", "1.0.0", None) is False
 
-    def test_true_when_source_dir_and_blueprint(self, mock_config):
-        """Fallback-cloned agent: source dir + blueprint → cached."""
+    def test_false_when_source_dir_but_no_marker(self, mock_config):
+        """Source dir created by git clone but install failed → not cached."""
         cache_dir = cache.get_cache_dir("test", "1.0.0", None)
         cache_dir.mkdir(parents=True)
-        (cache_dir / "test-agent").mkdir()  # source dir (any name that isn't venv/wheel)
+        (cache_dir / "test-agent").mkdir()
         (cache_dir / "blueprint.json").write_text("{}")
+        assert cache.is_cached("test", "1.0.0", None) is False
+
+    def test_true_when_marker_exists(self, mock_config):
+        """Successful install leaves .installed marker → cached."""
+        cache_dir = cache.get_cache_dir("test", "1.0.0", None)
+        cache_dir.mkdir(parents=True)
+        (cache_dir / ".installed").touch()
         assert cache.is_cached("test", "1.0.0", None) is True
 
 
