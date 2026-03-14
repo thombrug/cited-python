@@ -11,65 +11,59 @@ import pytest
 
 from cited_agents.runner import (
     run_agent,
-    _check_env_vars,
+    check_env_vars,
     _execute,
     _ensure_installed,
     RunError,
 )
 
 
-# --- _check_env_vars ---
+# --- check_env_vars ---
 
 class TestCheckEnvVars:
-    def test_no_vars_passes(self):
-        """No env vars defined → no error."""
-        _check_env_vars([])
+    def test_no_vars_returns_empty(self):
+        """No env vars defined → empty missing list."""
+        assert check_env_vars([], quiet=True) == []
 
-    def test_optional_vars_ignored(self, monkeypatch):
-        """Optional (required=False) vars don't raise even if absent."""
+    def test_optional_vars_not_missing(self, monkeypatch):
+        """Optional (required=False) vars don't appear in missing list."""
         monkeypatch.delenv("SOME_OPTIONAL_VAR", raising=False)
-        _check_env_vars([{"name": "SOME_OPTIONAL_VAR", "required": False}])
+        assert check_env_vars([{"name": "SOME_OPTIONAL_VAR", "required": False}], quiet=True) == []
 
-    def test_required_var_present_passes(self, monkeypatch):
-        """Required var that IS set → no error."""
+    def test_required_var_present_not_missing(self, monkeypatch):
+        """Required var that IS set → not in missing list."""
         monkeypatch.setenv("MY_KEY", "value123")
-        _check_env_vars([{"name": "MY_KEY", "required": True}])
+        assert check_env_vars([{"name": "MY_KEY", "required": True}], quiet=True) == []
 
-    def test_required_var_missing_raises(self, monkeypatch):
-        """Required var that is NOT set → RunError."""
+    def test_required_var_missing_returned(self, monkeypatch):
+        """Required var that is NOT set → returned in missing list."""
         monkeypatch.delenv("MISSING_KEY", raising=False)
-        with pytest.raises(RunError, match="Missing required environment variables"):
-            _check_env_vars([{"name": "MISSING_KEY", "required": True}])
-
-    def test_missing_var_message_includes_name(self, monkeypatch):
-        """Error message includes the variable name."""
-        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-        with pytest.raises(RunError, match="ANTHROPIC_API_KEY"):
-            _check_env_vars([
-                {"name": "ANTHROPIC_API_KEY", "required": True, "description": "API key"},
-            ])
+        var = {"name": "MISSING_KEY", "required": True}
+        missing = check_env_vars([var], quiet=True)
+        assert len(missing) == 1
+        assert missing[0]["name"] == "MISSING_KEY"
 
     def test_multiple_missing_vars(self, monkeypatch):
-        """All missing required vars are listed."""
+        """All missing required vars are returned."""
         monkeypatch.delenv("KEY_A", raising=False)
         monkeypatch.delenv("KEY_B", raising=False)
-        with pytest.raises(RunError) as exc_info:
-            _check_env_vars([
-                {"name": "KEY_A", "required": True},
-                {"name": "KEY_B", "required": True},
-            ])
-        assert "KEY_A" in str(exc_info.value)
-        assert "KEY_B" in str(exc_info.value)
+        missing = check_env_vars([
+            {"name": "KEY_A", "required": True},
+            {"name": "KEY_B", "required": True},
+        ], quiet=True)
+        names = [v["name"] for v in missing]
+        assert "KEY_A" in names
+        assert "KEY_B" in names
 
     def test_mixed_required_optional(self, monkeypatch):
-        """Only required vars that are missing cause errors."""
+        """Only required vars that are missing are returned."""
         monkeypatch.setenv("PRESENT_KEY", "ok")
         monkeypatch.delenv("ABSENT_KEY", raising=False)
-        # optional absent → fine, required present → fine
-        _check_env_vars([
+        missing = check_env_vars([
             {"name": "ABSENT_KEY", "required": False},
             {"name": "PRESENT_KEY", "required": True},
-        ])
+        ], quiet=True)
+        assert missing == []
 
 
 # --- _execute ---

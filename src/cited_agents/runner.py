@@ -47,7 +47,17 @@ def run_agent(
     content_hash = spawn.get("content_hash")
 
     # Step 1: Check required env vars
-    _check_env_vars(runtime.get("env", []))
+    env_vars = runtime.get("env", [])
+    if env_vars:
+        err_console.print("[bold]Environment:[/bold]")
+        missing = check_env_vars(env_vars)
+        if missing:
+            names = [v["name"] for v in missing]
+            raise RunError(
+                "Missing required environment variables: " + ", ".join(names)
+                + "\n\nSet them before running:\n  "
+                + "\n  ".join(f"export {n}=<your-key>" for n in names)
+            )
 
     # Step 2: Validate input
     if not skip_validation:
@@ -83,21 +93,30 @@ def run_agent(
     return output
 
 
-def _check_env_vars(env_vars: list[dict[str, Any]]) -> None:
-    """Check that all required environment variables are set."""
+def check_env_vars(env_vars: list[dict[str, Any]], *, quiet: bool = False) -> list[dict[str, Any]]:
+    """Check environment variables and display status. Returns list of missing required vars.
+
+    Each returned dict has keys: name, description, required.
+    """
     missing = []
     for var in env_vars:
-        if var.get("required") and not os.environ.get(var["name"]):
-            desc = var.get("description", "")
-            missing.append(f"  {var['name']}: {desc}" if desc else f"  {var['name']}")
+        name = var["name"]
+        desc = var.get("description", "")
+        is_set = bool(os.environ.get(name))
+        required = var.get("required", False)
 
-    if missing:
-        raise RunError(
-            "Missing required environment variables:\n" + "\n".join(missing) +
-            "\n\nSet them before running:\n  export " + " ".join(
-                f'{v.split(":")[0].strip()}=...' for v in missing
-            )
-        )
+        if not quiet:
+            if is_set:
+                err_console.print(f"  [green]✓[/green] {name}" + (f" [dim]— {desc}[/dim]" if desc else ""))
+            elif required:
+                err_console.print(f"  [red]✗[/red] {name}" + (f" [dim]— {desc}[/dim]" if desc else "") + " [red](required)[/red]")
+            else:
+                err_console.print(f"  [yellow]–[/yellow] {name}" + (f" [dim]— {desc}[/dim]" if desc else "") + " [dim](optional)[/dim]")
+
+        if required and not is_set:
+            missing.append(var)
+
+    return missing
 
 
 # ── Installation ─────────────────────────────────────────────────────────────
@@ -247,7 +266,7 @@ def _execute(cache_dir: Path, run_cmd: str, input_data: dict[str, Any]) -> dict[
     if result.returncode != 0:
         raise RunError(
             f"Agent exited with code {result.returncode}\n"
-            f"stderr: {result.stderr[:500] if result.stderr else '(empty)'}"
+            f"stderr: {result.stderr[-1000:] if result.stderr else '(empty)'}"
         )
 
     # Parse stdout as JSON

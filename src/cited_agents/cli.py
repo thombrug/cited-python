@@ -12,7 +12,7 @@ from rich.table import Table
 
 from . import __version__
 from .client import fetch_blueprint, search_agents, AgentNotFoundError, PlatformError
-from .runner import run_agent, RunError
+from .runner import run_agent, check_env_vars, RunError
 from . import cache as cache_module
 
 app = typer.Typer(
