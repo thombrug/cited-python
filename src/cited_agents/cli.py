@@ -12,7 +12,8 @@ from rich.table import Table
 
 from . import __version__
 from .client import fetch_blueprint, search_agents, AgentNotFoundError, PlatformError
-from .runner import run_agent, check_env_vars, RunError
+from .runner import run_agent, ensure_installed, check_env_vars, RunError
+from .registry import get_registry
 from . import cache as cache_module
 
 app = typer.Typer(
@@ -239,6 +240,192 @@ def validate(
     except ValidationError as e:
         console.print(f"[red]Input validation failed:[/red]\n{e}")
         raise typer.Exit(1)
+
+
+# ── install / uninstall / list ────────────────────────────────────────────────
+
+@app.command()
+def install(
+    agent_ref: str = typer.Argument(
+        help="Agent to install, e.g. [bold]dfmea-agent[/bold] or [bold]dfmea-agent@1.0.0[/bold]",
+    ),
+) -> None:
+    """Install an agent to the local registry for persistent use.
+
+    Fetches the blueprint, installs the agent, and registers it locally.
+    After installation, start the local server with `cited serve`.
+
+    \b
+    Examples:
+        cited install dfmea-agent
+        cited install dfmea-agent@1.0.0
+    """
+    slug, version = _parse_agent_ref(agent_ref)
+
+    try:
+        err_console.print(f"[blue]Fetching blueprint for {slug}" + (f"@{version}" if version else "") + "...[/blue]")
+        blueprint = fetch_blueprint(slug, version)
+    except AgentNotFoundError:
+        err_console.print(f"[red]Agent '{slug}' not found on the platform.[/red]")
+        raise typer.Exit(1)
+    except PlatformError as e:
+        err_console.print(f"[red]Platform error: {e.message}[/red]")
+        raise typer.Exit(1)
+
+    spawn = blueprint.get("spawn_protocol", {})
+    resolved_version = blueprint.get("version", version or "latest")
+    content_hash = spawn.get("content_hash")
+
+    try:
+        cache_dir = ensure_installed(slug, resolved_version, content_hash, spawn, blueprint)
+    except RunError as e:
+        err_console.print(f"[red]Install failed: {e}[/red]")
+        raise typer.Exit(1)
+
+    registry = get_registry()
+    registry.register(slug, resolved_version, cache_dir, blueprint)
+
+    console.print(f"[green]Installed {slug}@{resolved_version}[/green]")
+    console.print(f"[dim]  Path: {cache_dir}[/dim]")
+    console.print(f"\nStart the local server: [bold]cited serve[/bold]")
+
+
+@app.command()
+def uninstall(
+    slug: str = typer.Argument(help="Agent slug to uninstall"),
+    keep_cache: bool = typer.Option(
+        False, "--keep-cache",
+        help="Keep cached files (only remove from registry).",
+    ),
+) -> None:
+    """Remove an agent from the local registry.
+
+    \b
+    Examples:
+        cited uninstall dfmea-agent
+        cited uninstall dfmea-agent --keep-cache
+    """
+    registry = get_registry()
+    agent = registry.get(slug)
+
+    if not agent:
+        err_console.print(f"[red]Agent '{slug}' is not installed.[/red]")
+        raise typer.Exit(1)
+
+    registry.unregister(slug)
+
+    if not keep_cache:
+        cache_module.clear_cache(slug)
+
+    console.print(f"[green]Uninstalled {slug}.[/green]")
+
+
+@app.command(name="list")
+def list_agents() -> None:
+    """List all locally installed agents."""
+    registry = get_registry()
+    agents = registry.list_all()
+
+    if not agents:
+        console.print("[dim]No agents installed. Use [bold]cited install <slug>[/bold] to install one.[/dim]")
+        return
+
+    table = Table(title="Installed agents")
+    table.add_column("Slug", style="cyan")
+    table.add_column("Version")
+    table.add_column("Status", style="green")
+    table.add_column("Installed", style="dim")
+
+    for agent in agents:
+        table.add_row(agent.slug, agent.version, agent.status, agent.installed_at)
+
+    console.print(table)
+
+
+# ── keys ─────────────────────────────────────────────────────────────────────
+
+keys_app = typer.Typer(help="Manage stored API keys.")
+app.add_typer(keys_app, name="keys")
+
+
+@keys_app.command("set")
+def keys_set(
+    name: str = typer.Argument(help="Key name, e.g. ANTHROPIC_API_KEY"),
+    value: str = typer.Argument(help="Key value"),
+) -> None:
+    """Store an API key locally for agent execution.
+
+    \b
+    Examples:
+        cited keys set ANTHROPIC_API_KEY sk-ant-...
+        cited keys set OPENAI_API_KEY sk-...
+    """
+    registry = get_registry()
+    registry.set_key(name, value)
+
+    masked = value[:8] + "..." + value[-4:] if len(value) > 16 else value[:4] + "..."
+    sdk_info = ""
+    from .registry import KEY_SDK_MAP
+    sdk = KEY_SDK_MAP.get(name, "")
+    if sdk:
+        sdk_info = f" [dim](SDK: {sdk})[/dim]"
+
+    console.print(f"[green]Stored {name}[/green] = {masked}{sdk_info}")
+
+
+@keys_app.command("list")
+def keys_list() -> None:
+    """List stored API keys (values are masked)."""
+    registry = get_registry()
+    keys = registry.list_keys()
+
+    if not keys:
+        console.print("[dim]No API keys stored. Use [bold]cited keys set <name> <value>[/bold].[/dim]")
+        return
+
+    table = Table(title="Stored API keys")
+    table.add_column("Name", style="cyan")
+    table.add_column("SDK", style="green")
+    table.add_column("Added", style="dim")
+
+    for key in keys:
+        table.add_row(key.name, key.sdk or "—", key.added_at)
+
+    console.print(table)
+
+
+@keys_app.command("remove")
+def keys_remove(
+    name: str = typer.Argument(help="Key name to remove"),
+) -> None:
+    """Remove a stored API key."""
+    registry = get_registry()
+    if registry.remove_key(name):
+        console.print(f"[green]Removed {name}.[/green]")
+    else:
+        err_console.print(f"[red]Key '{name}' not found.[/red]")
+        raise typer.Exit(1)
+
+
+# ── serve ────────────────────────────────────────────────────────────────────
+
+@app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", "--host", "-H", help="Host to bind to."),
+    port: int = typer.Option(9090, "--port", "-p", help="Port to bind to."),
+) -> None:
+    """Start a local MCP/HTTP server for installed agents.
+
+    AI clients (Claude Code, Codex, Gemini CLI) connect to this server
+    to discover and run your locally installed agents.
+
+    \b
+    Examples:
+        cited serve
+        cited serve --port 8080
+    """
+    from .server import start_server
+    start_server(host=host, port=port)
 
 
 # ── cache ────────────────────────────────────────────────────────────────────

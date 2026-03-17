@@ -13,7 +13,7 @@ from cited_agents.runner import (
     run_agent,
     check_env_vars,
     _execute,
-    _ensure_installed,
+    ensure_installed,
     RunError,
 )
 
@@ -176,7 +176,7 @@ class TestEnsureInstalled:
             patch("cited_agents.runner.cache.is_cached", return_value=True),
             patch("cited_agents.runner.cache.get_cache_dir", return_value=cache_dir),
         ):
-            result = _ensure_installed(
+            result = ensure_installed(
                 "test-agent", "1.0.0", "sha256:abc123",
                 {"run": "test-agent", "package_url": "https://example.com/a.whl"},
                 {},
@@ -207,7 +207,7 @@ class TestEnsureInstalled:
             patch("cited_agents.runner.venv.create"),
             patch("cited_agents.runner._run_pip") as mock_pip,
         ):
-            result = _ensure_installed("test-agent", "1.0.0", "sha256:abcdef", spawn, {})
+            result = ensure_installed("test-agent", "1.0.0", "sha256:abcdef", spawn, {})
 
         assert result == cache_dir
         mock_dl.assert_called_once()
@@ -236,7 +236,7 @@ class TestEnsureInstalled:
             patch("cited_agents.runner.venv.create"),
         ):
             with pytest.raises(RunError, match="hash mismatch"):
-                _ensure_installed("test-agent", "1.0.0", "sha256:expected_hash", spawn, {})
+                ensure_installed("test-agent", "1.0.0", "sha256:expected_hash", spawn, {})
 
     def test_no_package_url_uses_fallback(self, tmp_path):
         """When no package_url, uses fallback install command directly (no venv)."""
@@ -257,7 +257,7 @@ class TestEnsureInstalled:
             patch("cited_agents.runner.cache.save_blueprint", return_value=cache_dir),
             patch("cited_agents.runner._run_shell_in_dir") as mock_shell,
         ):
-            result = _ensure_installed("test-agent", "1.0.0", None, spawn, {})
+            result = ensure_installed("test-agent", "1.0.0", None, spawn, {})
 
         assert result == cache_dir
         mock_shell.assert_called_once()
@@ -273,7 +273,7 @@ class TestEnsureInstalled:
             patch("cited_agents.runner.cache.save_blueprint", return_value=cache_dir),
         ):
             with pytest.raises(RunError, match="No install method"):
-                _ensure_installed("test-agent", "1.0.0", None, spawn, {})
+                ensure_installed("test-agent", "1.0.0", None, spawn, {})
 
 
 # --- run_agent (integration) ---
@@ -293,7 +293,7 @@ class TestRunAgent:
         output_data = {"unexpected": "output"}
 
         with (
-            patch("cited_agents.runner._ensure_installed", return_value=mock_cache_dir),
+            patch("cited_agents.runner.ensure_installed", return_value=mock_cache_dir),
             patch("cited_agents.runner._execute", return_value=output_data),
         ):
             # With skip_validation, input missing 'missing_field' should still work
@@ -336,7 +336,7 @@ class TestRunAgent:
             "input_schema": {},
         }
         mock_cache_dir = Path("/fake/cache")
-        with patch("cited_agents.runner._ensure_installed", return_value=mock_cache_dir):
+        with patch("cited_agents.runner.ensure_installed", return_value=mock_cache_dir):
             with pytest.raises(RunError, match="no spawn_protocol.run"):
                 run_agent("test", None, {}, blueprint, skip_validation=True)
 
@@ -359,7 +359,7 @@ class TestOutputModeInjection:
             return {"ok": True}
 
         with (
-            patch("cited_agents.runner._ensure_installed", return_value=Path("/fake")),
+            patch("cited_agents.runner.ensure_installed", return_value=Path("/fake")),
             patch("cited_agents.runner._execute", side_effect=mock_execute),
         ):
             run_agent("test", None, {"name": "x"}, blueprint, skip_validation=True)
@@ -383,7 +383,7 @@ class TestOutputModeInjection:
             return {"ok": True}
 
         with (
-            patch("cited_agents.runner._ensure_installed", return_value=Path("/fake")),
+            patch("cited_agents.runner.ensure_installed", return_value=Path("/fake")),
             patch("cited_agents.runner._execute", side_effect=mock_execute),
         ):
             run_agent("test", None, {"name": "x"}, blueprint, skip_validation=True, output_mode="full")
@@ -407,7 +407,7 @@ class TestOutputModeInjection:
             return {"ok": True}
 
         with (
-            patch("cited_agents.runner._ensure_installed", return_value=Path("/fake")),
+            patch("cited_agents.runner.ensure_installed", return_value=Path("/fake")),
             patch("cited_agents.runner._execute", side_effect=mock_execute),
         ):
             # User explicitly set _output_mode in their input, no CLI override

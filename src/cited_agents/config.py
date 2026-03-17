@@ -29,6 +29,11 @@ class Config:
     def logs_path(self) -> Path:
         return self.cache_dir / "logs"
 
+    @property
+    def registry_path(self) -> Path:
+        """Path to the SQLite registry database."""
+        return self.cache_dir / "registry.db"
+
     def ensure_dirs(self) -> None:
         """Create cache directory structure if it doesn't exist."""
         self.cache_path.mkdir(parents=True, exist_ok=True)

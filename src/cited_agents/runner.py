@@ -73,7 +73,7 @@ def run_agent(
         input_data["_output_mode"] = "data"
 
     # Step 3: Ensure agent is installed (cache hit or install)
-    cache_dir = _ensure_installed(slug, resolved_version, content_hash, spawn, blueprint)
+    cache_dir = ensure_installed(slug, resolved_version, content_hash, spawn, blueprint)
 
     # Step 4: Execute
     run_cmd = spawn.get("run", "")
@@ -122,7 +122,7 @@ def check_env_vars(env_vars: list[dict[str, Any]], *, quiet: bool = False) -> li
 # ── Installation ─────────────────────────────────────────────────────────────
 
 
-def _ensure_installed(
+def ensure_installed(
     slug: str,
     version: str,
     content_hash: str | None,
